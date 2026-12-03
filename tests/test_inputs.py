@@ -58,6 +58,25 @@ def test_images_named_in_a_message_are_found_however_they_are_written(tmp_path):
     assert len(problems) == 1 and "fake.png was not attached (not a valid image)" in problems[0]
 
 
+def test_a_backslash_path_is_not_unescaped_away(tmp_path):
+    # A path typed or dragged in bare and unquoted keeps its backslashes: they are separators, not shell
+    # escapes, and unescaping before every character removes them and the image is silently lost.
+    (tmp_path / "shot.png").write_bytes(PNG)
+    bare = str(tmp_path / "shot.png").replace("/", "\\")          # a path written with \ separators
+    images, problems = inputs.find_images(f"what is in {bare}?", tmp_path)
+    assert [p.name for p, _ in images] == ["shot.png"] and problems == []
+    assert inputs.image_path(bare, tmp_path) is not None
+    # a spaced path arrives quoted, and the quoted form stays literal
+    (tmp_path / "Screen Shot.png").write_bytes(PNG)
+    quoted = str(tmp_path / "Screen Shot.png").replace("/", "\\")
+    images2, _ = inputs.find_images(f'look at "{quoted}" now', tmp_path)
+    assert [p.name for p, _ in images2] == ["Screen Shot.png"]
+    # the POSIX escaped form keeps working through the unescape fallback
+    posix = str(tmp_path / "Screen Shot.png").replace("\\", "/").replace(" ", "\\ ")
+    images3, _ = inputs.find_images(f"look at {posix} now", tmp_path)
+    assert [p.name for p, _ in images3] == ["Screen Shot.png"]
+
+
 def test_a_macos_screenshot_name_with_its_narrow_no_break_space_is_found(tmp_path):
     # macOS writes "…11.27.37\u202fAM.png"; a terminal escapes a dragged file's plain spaces but not that one
     (tmp_path / "Screenshot 2026-11-03 at 11.27.37\u202fAM.png").write_bytes(PNG)

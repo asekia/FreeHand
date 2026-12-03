@@ -44,6 +44,21 @@ def existing(raw: str, cwd: Path) -> Path | None:
     return None
 
 
+def unescape_shell(text: str) -> str:
+    """Shell escapes resolved: a backslash is dropped only before a space, quote or backslash, the characters a
+    POSIX shell escapes. Path separators (`\\U` in `C:\\Users`) are not shell escapes and survive both forms."""
+    return re.sub(r"\\([\s\\'\"])", r"\1", text)
+
+
+def resolve_image_ref(raw: str, cwd: Path, unescape: bool) -> Path | None:
+    """The image *raw* names. A path is tried as written first: a terminal can hand a path verbatim
+    (`C:\\…\\shot.png`), and unescaping it as shell input would remove its separators."""
+    literal = existing(raw, cwd)
+    if literal is not None or not unescape:
+        return literal
+    return existing(unescape_shell(raw), cwd)
+
+
 class FileIndex:
     """The project's files for @ completion: `git ls-files` (tracked and untracked, not ignored) in a repository,
     otherwise a walk that skips hidden and dependency directories. Refreshed at most every 15 seconds."""
@@ -166,8 +181,8 @@ def find_images(text: str, cwd: Path, max_bytes: int = 4_000_000) -> tuple[list[
     problems: list[str] = []
     seen: set[Path] = set()
     for match in IMAGE_RE.finditer(text):
-        raw = match.group(1) or match.group(2) or re.sub(r"\\(.)", r"\1", match.group(3))
-        path = existing(raw, cwd)
+        quoted = match.group(1) or match.group(2)
+        path = resolve_image_ref(quoted or match.group(3), cwd, unescape=not quoted)
         if path is None or path in seen:
             continue
         seen.add(path)
@@ -220,10 +235,9 @@ def image_path(text: str, cwd: Path) -> Path | None:
     raw = text.strip()
     if len(raw) > 1 and raw[0] == raw[-1] and raw[0] in "'\"":
         raw = raw[1:-1]
-    raw = re.sub(r"\\(.)", r"\1", raw)
     if "\n" in raw or not re.search(r"\.(png|jpe?g|gif|webp)$", raw, re.I):
         return None
-    return existing(raw, cwd)
+    return resolve_image_ref(raw, cwd, unescape=True)
 
 
 def run_shell(command: str, cwd: Path, max_chars: int = 40000,
