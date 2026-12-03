@@ -41,7 +41,42 @@ def existing(raw: str, cwd: Path) -> Path | None:
         other = Path(re.sub(a + r"(?=[AP]M\.\w+$)", b, str(path)))
         if other != path and other.is_file():
             return other
-    return None
+    return wsl_path(raw)
+
+
+# A Windows absolute path: a drive root (`C:\…`, `C:/…`) as Windows Terminal writes it when a file is dropped
+# into a WSL tab it did not generate the profile of (microsoft/terminal#14233), or a UNC root (`\\wsl$\…`) as
+# the Explorer address bar hands out a file inside the distribution. Neither has that name on the Linux side;
+# WSL exposes both, and wslpath is the translation it ships. A POSIX or relative path is left alone.
+WINDOWS_ROOT = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+
+
+def wsl_path(raw: str) -> Path | None:
+    """The Linux path a Windows-rooted *raw* names, under WSL; None elsewhere, so an ordinary miss stays a miss."""
+    if not WINDOWS_ROOT.match(raw):
+        return None
+    try:
+        out = subprocess.run(["wslpath", "-a", raw], capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    path = Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+    return path if path is not None and path.is_file() else None
+
+
+def unescape_shell(text: str) -> str:
+    """Shell escapes resolved: a backslash is dropped only before a space, quote or backslash, the characters a
+    POSIX shell escapes. The separators of a drive-letter path are not escapes and survive."""
+    return re.sub(r"\\([\s\\'\"])", r"\1", text)
+
+
+def resolve_image_ref(raw: str, cwd: Path, unescape: bool) -> Path | None:
+    """The image *raw* names. A path is tried as written first, so a drive-letter path reaches wsl_path whole;
+    only when that misses is it read as shell-escaped, which keeps an escaped spaced name resolving as before."""
+    literal = existing(raw, cwd)
+    if literal is not None or not unescape:
+        return literal
+    unescaped = unescape_shell(raw)
+    return existing(unescaped, cwd) if unescaped != raw else None
 
 
 class FileIndex:
@@ -166,8 +201,9 @@ def find_images(text: str, cwd: Path, max_bytes: int = 4_000_000) -> tuple[list[
     problems: list[str] = []
     seen: set[Path] = set()
     for match in IMAGE_RE.finditer(text):
-        raw = match.group(1) or match.group(2) or re.sub(r"\\(.)", r"\1", match.group(3))
-        path = existing(raw, cwd)
+        quoted = match.group(1) or match.group(2)
+        raw = quoted or match.group(3)
+        path = resolve_image_ref(raw, cwd, unescape=not quoted)
         if path is None or path in seen:
             continue
         seen.add(path)
@@ -220,10 +256,9 @@ def image_path(text: str, cwd: Path) -> Path | None:
     raw = text.strip()
     if len(raw) > 1 and raw[0] == raw[-1] and raw[0] in "'\"":
         raw = raw[1:-1]
-    raw = re.sub(r"\\(.)", r"\1", raw)
     if "\n" in raw or not re.search(r"\.(png|jpe?g|gif|webp)$", raw, re.I):
         return None
-    return existing(raw, cwd)
+    return resolve_image_ref(raw, cwd, unescape=True)
 
 
 def run_shell(command: str, cwd: Path, max_chars: int = 40000,
