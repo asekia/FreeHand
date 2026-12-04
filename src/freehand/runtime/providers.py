@@ -923,7 +923,9 @@ class Chat:
             else:
                 if mistral and role == "user" and messages and messages[-1].get("role") == "tool":
                     messages.append({"role": "assistant", "content": "Done."})
-                messages.append(it)
+                # A tool result the model wrote as content parts is refused by a gateway that wants a
+                # string there; the transcript keeps what the model wrote.
+                messages.append({**it, "content": _plain(it.get("content"))} if role == "tool" else it)
         if "openrouter.ai" in host and ("anthropic/" in raw or slug.startswith("claude-")):
             messages = _chat_mark_anthropic_cache(messages)
         stream = bool(cfg.get("stream", True))

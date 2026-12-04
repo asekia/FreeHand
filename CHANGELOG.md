@@ -19,9 +19,12 @@ All notable changes to Freehand are recorded here. The format follows
 - Saving a session image preserves existing attachments when earlier image files have been removed.
 - Git file completion preserves filenames containing quotes, backslashes, tabs, and newlines.
 - MCP HTTP calls return completed results and errors without waiting for an event stream to close.
+- A tool result the model wrote into `transcript.json` as content parts is sent as a string on the Chat Completions path, as the Responses path already does, so a gateway that validates tool content no longer refuses every later request with HTTP 422.
+
 
 ## [0.1.2] - 2026-12-04
 
+### Fixed
 ### Added
 - HTML files render in an isolated local preview with relative assets and a source toggle. File menus offer explicit
   browser/editor actions by type, plus download, copy path, and Finder reveal on macOS.
