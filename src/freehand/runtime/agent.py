@@ -1051,6 +1051,8 @@ class Agent:
         """
         self.load_transcript_if_edited(when="mid-turn")
         self.save_transcript(good=False)
+        # A stale transcript hash makes our own checkpoint look like an offline edit on resume.
+        self.save_meta()
 
     # ---- classifier refusals ------------------------------------------------------------------------------------- #
     def handle_refusal(self, resp: dict[str, Any]) -> str | None:

@@ -737,6 +737,7 @@ def test_a_completed_tool_result_is_on_disk_before_the_next_step(tmp_path):
         with pytest.raises(SystemExit):
             agent.run()
         assert (tmp_path / "work" / "effect.txt").read_text() == "witness"
+        assert meta(h)["transcript_sha"] == mod.sha((h / "transcript.json").read_bytes())
         assert mod.Agent(h).run() == 0
     finally:
         srv.close()
