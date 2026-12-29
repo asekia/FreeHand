@@ -1116,9 +1116,10 @@ class Agent:
         append_view = (when == "mid-turn" and bool(extra) and items[:before] == old
                        and all(_image_message(item) for item in extra))
         self.trace.edit(self.meta["turn"], when, old, items)
-        tail = [item for item in tail if item not in items]     # an edit that kept a step's items does not double them
         if not self.edited_pending:
+            # Rejection discards the entire edit, including calls the editor kept. Only deduplicate the live view.
             self._edit_tail = tail
+        tail = [item for item in tail if item not in items]
         self.items = self.items + extra if append_view else items + tail
         self.transcript_sha = sha(raw)
         if not append_view:
@@ -2237,6 +2238,8 @@ class Agent:
                         result = f"{name}: the tool call failed ({exc.__class__.__name__}: {exc})"
                         self.journal("tool_error", tool=name, error=result[:3000])
                 self.items.append(self.provider.tool_result(call.get("call_id"), result))
+                if self.edited_pending:              # an earlier tool in this batch edited the transcript
+                    self._edit_tail.append(self.items[-1])
                 self.save_mid_turn()                 # and the result, before the next step or a crash
                 self.observe("tool_end", name=name, args=args, result=result)
             # The next disposable session imports the new tool output too. Keep this estimate out of billing.
