@@ -1604,10 +1604,12 @@ class Controller:
         """An image the model shows in a reply (`![...](path)`): read for the page, but only an image (by its bytes),
         and only from the working directory, its Git worktrees, the session or the temp directories, so a reply
         cannot put an unrelated file of the machine on the page."""
+        import urllib.parse
         from freehand.runtime.agent import image_mime
         from freehand.server import ApiError, resolve_reply_file
+        # Markdown destinations escape spaces and other URL characters, so decode before resolving the path.
         try:
-            path = resolve_reply_file(self, Path(raw.removeprefix("file://")).expanduser())
+            path = resolve_reply_file(self, Path(urllib.parse.unquote(raw.removeprefix("file://"))).expanduser())
         except (ApiError, OSError, RuntimeError, ValueError):
             raise ApiError(404, "No such image here.") from None
         if path.stat().st_size > self.IMAGE_FILE_MAX:

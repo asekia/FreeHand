@@ -1246,6 +1246,18 @@ def test_reply_image_storage_is_optional_and_only_copies_allowed_images(project,
     assert project.raw(at + source.name)[1] == image
 
 
+def test_a_reply_image_with_percent_encoded_spaces_is_read(project):
+    """The Markdown source keeps %20; the browser's query encoding must not make it part of the file name."""
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5E"
+                           "rkJggg==")
+    (project.hub.cwd / "two words.png").write_bytes(png)
+    session.set_trust(project.hub.cwd, True)
+    sid = project.request("/api/sessions", {})[1]["id"]
+    source = urllib.parse.quote("two%20words.png", safe="")
+    headers, body = project.raw(f"/api/sessions/{sid}/file?path={source}")
+    assert body == png and headers["Content-Type"] == "image/png"
+
+
 def test_markdown_shows_a_local_image_and_leaves_one_on_the_web_a_link(tmp_path):
     import shutil
     from pathlib import Path as P
