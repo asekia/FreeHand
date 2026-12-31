@@ -105,6 +105,24 @@ def test_markdown_preview_resolves_links_relative_to_the_document(preview):
     assert page.eval("activeFile.data.path") == str(cwd.resolve() / "notes.md")
 
 
+def test_markdown_preview_resolves_images_relative_to_the_document(preview):
+    page, sid, cwd = preview
+    docs = cwd / "docs"
+    docs.mkdir()
+    png = base64.b64decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
+    (docs / "chart.png").write_bytes(png)
+    (docs / "README.md").write_text("![Chart](./chart.png) and ![Root](../figure.png)")
+    page.eval(f"previewFile({json.dumps(sid)}, 'docs/README.md')")
+    imgs = ".file-preview:not([hidden]) .preview-markdown img.md-img"
+    page.wait_for(f"document.querySelectorAll('{imgs}').length === 2 "
+                  f"&& [...document.querySelectorAll('{imgs}')].every(img => img.naturalWidth === 1)")
+    from urllib.parse import parse_qs, unquote, urlsplit
+    asked = page.eval(f"[...document.querySelectorAll('{imgs}')].map(img => img.src)")
+    paths = [Path(unquote(parse_qs(urlsplit(u).query)["path"][0])).resolve() for u in asked]
+    assert paths == [(docs / "chart.png").resolve(), (cwd / "figure.png").resolve()]
+
+
 def test_preview_default_and_context_actions(preview, launches):
     page, sid, cwd = preview
     # Sent attachments use the same keyboard-accessible entry point as reply file links.
