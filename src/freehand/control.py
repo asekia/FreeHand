@@ -1607,10 +1607,18 @@ class Controller:
         import urllib.parse
         from freehand.runtime.agent import image_mime
         from freehand.server import ApiError, resolve_reply_file
-        # Markdown destinations escape spaces and other URL characters, so decode before resolving the path.
-        try:
-            path = resolve_reply_file(self, Path(urllib.parse.unquote(raw.removeprefix("file://"))).expanduser())
-        except (ApiError, OSError, RuntimeError, ValueError):
+        # Markdown destinations escape spaces and other URL characters; a literal "%20" in a name wins only when
+        # the decoded candidate is missing, and is tried with the same root, size and byte checks.
+        source = raw.removeprefix("file://")
+        decoded = urllib.parse.unquote(source)
+        path = None
+        for candidate in ([decoded] if decoded == source else [decoded, source]):
+            try:
+                path = resolve_reply_file(self, Path(candidate).expanduser())
+                break
+            except (ApiError, OSError, RuntimeError, ValueError):
+                continue
+        if path is None:
             raise ApiError(404, "No such image here.") from None
         if path.stat().st_size > self.IMAGE_FILE_MAX:
             raise ApiError(413, "The image is too large to show.")
